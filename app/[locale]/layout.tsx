@@ -58,6 +58,9 @@ export async function generateMetadata({
     authors: [{ name: 'Vache Simonyan' }],
     creator: 'Vache Simonyan',
     publisher: SITE_NAME,
+    verification: {
+      google: 'cCcpXW6Yfh4cWwWIjQ2MYXquKZbwO7GxJUAH08s3Qn4',
+    },
     alternates: {
       canonical: `${SITE_URL}/${locale}`,
       languages: languageAlternates('/'),

@@ -1,12 +1,10 @@
 import type { Metadata } from 'next';
 
 /**
- * Canonical site origin. Override per-environment with NEXT_PUBLIC_SITE_URL
- * (e.g. https://versuslawfirm.am) so canonicals, sitemap and OG tags are correct.
+ * Canonical site origin used for canonicals, sitemap, robots and OG tags.
+ * Hard-coded on purpose so no env var can point SEO URLs at another domain.
  */
-export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || 'https://versuslawfirm.am'
-).replace(/\/$/, '');
+export const SITE_URL = 'https://versuslaw.am';
 
 export const SITE_NAME = 'Versus Law Firm';
 
