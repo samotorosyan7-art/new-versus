@@ -12,7 +12,8 @@
     "/about": {
       "locales": {
         "en": {
-          "title": "Attorney at Law - Vache Simonyan | Versus Law Firm"
+          "title": "Attorney at Law - Vache Simonyan | Versus Law Firm",
+          "description": "Vache Simonyan is an attorney at law in Yerevan who spent eight years in Armenia's Prosecutor's Office. Read about his background and criminal defense practice."
         }
       }
     },
