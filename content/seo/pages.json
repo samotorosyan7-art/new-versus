@@ -56,6 +56,13 @@
           "title": "Gambling, Betting & Online Casino Lawyer in Armenia"
         }
       }
+    },
+    "/cases": {
+      "locales": {
+        "en": {
+          "title": "Case Results & Examples | Criminal Defense, Extradition"
+        }
+      }
     }
   }
 }
