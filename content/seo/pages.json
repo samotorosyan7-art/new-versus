@@ -28,6 +28,13 @@
           "title": "Practice Areas | Criminal, Extradition, INTERPOL & Gaming"
         }
       }
+    },
+    "/practice-areas/criminal-defense": {
+      "locales": {
+        "en": {
+          "title": "Criminal Defense Attorney in Yerevan | Pre-Trial & Court Defense"
+        }
+      }
     }
   }
 }
