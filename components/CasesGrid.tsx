@@ -1,14 +1,16 @@
-import { getAllInsights, type InsightMeta } from '@/lib/mdx';
+import { COLLECTIONS, getAllInsights, type Collection, type InsightMeta } from '@/lib/mdx';
 import { Link } from '@/navigation';
 import { getTranslations } from 'next-intl/server';
 
 interface CasesGridProps {
   locale: string;
+  collection?: Collection;
 }
 
-export default async function CasesGrid({ locale }: CasesGridProps) {
-  const cases = getAllInsights(locale);
-  const t = await getTranslations('Cases');
+export default async function CasesGrid({ locale, collection = 'cases' }: CasesGridProps) {
+  const cases = getAllInsights(locale, collection);
+  const t = await getTranslations(collection === 'articles' ? 'Articles' : 'Cases');
+  const { basePath } = COLLECTIONS[collection];
 
   return (
     <section id="cases">
@@ -24,7 +26,7 @@ export default async function CasesGrid({ locale }: CasesGridProps) {
       ) : (
         <div className="cases-list reveal">
           {cases.map((c: InsightMeta, i: number) => (
-            <Link key={c.slug} href={`/cases/${c.slug}`} className="case-row">
+            <Link key={c.slug} href={`${basePath}/${c.slug}`} className="case-row">
               <span className="case-index">
                 {(i + 1).toString().padStart(2, '0')}
               </span>

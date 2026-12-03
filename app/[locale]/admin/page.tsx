@@ -1,10 +1,19 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { slugify } from '@/lib/slugify';
+import { SeoFields, ShareImageField } from '@/components/admin/SeoFields';
+import SeoPagesPanel from '@/components/admin/SeoPagesPanel';
 
 const LOCALES = ['en', 'hy', 'ru'] as const;
 type Locale = typeof LOCALES[number];
 const LOCALE_LABELS: Record<Locale, string> = { en: 'English', hy: 'Armenian', ru: 'Russian' };
+
+// Mirrors COLLECTIONS in lib/mdx.ts (that module uses fs, so it can't be imported client-side).
+type Collection = 'cases' | 'articles';
+const COLLECTION_CONFIG: Record<Collection, { label: string; plural: string; basePath: string }> = {
+  cases: { label: 'Case', plural: 'Cases', basePath: '/cases' },
+  articles: { label: 'Article', plural: 'Articles', basePath: '/articles' },
+};
 
 type CaseSummary = {
   slug: string;
@@ -19,9 +28,12 @@ type TranslationDraft = {
   title: string;
   excerpt: string;
   content: string;
+  metaTitle: string;
+  metaDescription: string;
+  noindex: boolean;
 };
 
-const emptyDraft = (): TranslationDraft => ({ title: '', excerpt: '', content: '' });
+const emptyDraft = (): TranslationDraft => ({ title: '', excerpt: '', content: '', metaTitle: '', metaDescription: '', noindex: false });
 const emptyDrafts = (): Record<Locale, TranslationDraft> => ({ en: emptyDraft(), hy: emptyDraft(), ru: emptyDraft() });
 const noLocales = (): Record<Locale, boolean> => ({ en: false, hy: false, ru: false });
 
@@ -48,6 +60,18 @@ export default function AdminPage() {
   const [status, setStatus] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
+  // Share (SEO) image — shared across languages, like the cover image
+  const [seoImage, setSeoImage] = useState('');
+  const [pendingSeoFile, setPendingSeoFile] = useState<File | null>(null);
+  const [uploadedSeoFile, setUploadedSeoFile] = useState<File | null>(null);
+  const [titleSuffix, setTitleSuffix] = useState('Versus Law Firm');
+
+  // Which content collection the sidebar and editor are working on, or the Pages (SEO) view
+  const [collection, setCollection] = useState<Collection>('cases');
+  const [view, setView] = useState<'posts' | 'pages'>('posts');
+  const { label, plural, basePath } = COLLECTION_CONFIG[collection];
+  const noun = label.toLowerCase();
+
   useEffect(() => {
     const savedCode = localStorage.getItem('adminAuthCode');
     if (savedCode) {
@@ -55,15 +79,30 @@ export default function AdminPage() {
     }
   }, []);
 
+  // The site-wide title suffix, for the search-result preview in the SEO section.
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    fetch('/api/admin/seo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: localStorage.getItem('adminAuthCode') || '' }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setTitleSuffix(data.config?.site?.titleSuffix || data.siteDefaults?.titleSuffix?.en || 'Versus Law Firm');
+      })
+      .catch(() => {});
+  }, [isLoggedIn, view]);
+
   // Validates the password against the server (not a client-side constant),
   // since the real password lives in ADMIN_PASSWORD on the server.
-  const attemptLogin = async (pass: string): Promise<boolean> => {
+  const attemptLogin = async (pass: string, target: Collection = collection): Promise<boolean> => {
     setIsLoadingCases(true);
     try {
       const res = await fetch('/api/admin/list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pass }),
+        body: JSON.stringify({ password: pass, collection: target }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -86,9 +125,18 @@ export default function AdminPage() {
     if (!ok) alert('Invalid credentials');
   };
 
+  const switchCollection = async (next: Collection) => {
+    if ((next === collection && view === 'posts') || isSaving) return;
+    setView('posts');
+    setCollection(next);
+    setCases([]);
+    handleNew(next);
+    await attemptLogin(localStorage.getItem('adminAuthCode') || '', next);
+  };
+
   const selectCase = async (summary: CaseSummary) => {
     if (status === 'Saving...') return;
-    setStatus('Loading case...');
+    setStatus(`Loading ${noun}...`);
     setIsLoadingCase(true);
     setSelectedSlug(summary.slug);
     setCaseSlug(summary.slug);
@@ -96,6 +144,7 @@ export default function AdminPage() {
     setCaseImage('');
     setCaseOrder('');
     clearPendingImage();
+    resetSeoImage();
     setDrafts(emptyDrafts());
     setCaseLocalesExist(noLocales());
 
@@ -108,7 +157,7 @@ export default function AdminPage() {
           const res = await fetch('/api/admin/single', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password: pass, fileName: `${summary.slug}.${locale}.mdx` }),
+            body: JSON.stringify({ password: pass, collection, fileName: `${summary.slug}.${locale}.mdx` }),
           });
           const data = await res.json();
           return { locale, ok: res.ok, data };
@@ -119,20 +168,26 @@ export default function AdminPage() {
       const nextExist = noLocales();
       let sharedImage = '';
       let sharedOrder = '';
+      let sharedSeoImage = '';
       for (const r of results) {
         if (!r.ok) continue;
         nextDrafts[r.locale] = {
           title: r.data.title,
           excerpt: r.data.excerpt,
           content: r.data.content,
+          metaTitle: r.data.metaTitle || '',
+          metaDescription: r.data.metaDescription || '',
+          noindex: !!r.data.noindex,
         };
         nextExist[r.locale] = true;
         if (!sharedImage && r.data.image) sharedImage = r.data.image;
+        if (!sharedSeoImage && r.data.seoImage) sharedSeoImage = r.data.seoImage;
         if (!sharedOrder && (r.data.order === 0 || r.data.order)) sharedOrder = String(r.data.order);
       }
       setDrafts(nextDrafts);
       setCaseLocalesExist(nextExist);
       setCaseImage(sharedImage);
+      setSeoImage(sharedSeoImage);
       setCaseOrder(sharedOrder);
       setActiveLocale(existingLocales[0] || 'en');
       setStatus('');
@@ -142,16 +197,18 @@ export default function AdminPage() {
     setIsLoadingCase(false);
   };
 
-  const handleNew = () => {
+  const handleNew = (target: Collection = collection) => {
     setSelectedSlug(null);
     setCaseSlug('');
     setSlugLocked(false);
     setCaseImage('');
+    setCaseOrder('');
     clearPendingImage();
+    resetSeoImage();
     setActiveLocale('en');
     setDrafts(emptyDrafts());
     setCaseLocalesExist(noLocales());
-    setStatus('New case mode.');
+    setStatus(`New ${COLLECTION_CONFIG[target].label.toLowerCase()} mode.`);
   };
 
   const updateDraft = (patch: Partial<TranslationDraft>) => {
@@ -183,6 +240,12 @@ export default function AdminPage() {
     });
   };
 
+  const resetSeoImage = () => {
+    setSeoImage('');
+    setPendingSeoFile(null);
+    setUploadedSeoFile(null);
+  };
+
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow re-selecting the same file later
@@ -201,8 +264,8 @@ export default function AdminPage() {
   const handleDeleteCase = async () => {
     if (!selectedSlug) return;
     const existingLocales = LOCALES.filter((l) => caseLocalesExist[l]);
-    const label = existingLocales.map((l) => l.toUpperCase()).join(', ') || 'no saved translations';
-    if (!confirm(`Delete this entire case (${label})? This cannot be undone.`)) return;
+    const localeList = existingLocales.map((l) => l.toUpperCase()).join(', ') || 'no saved translations';
+    if (!confirm(`Delete this entire ${noun} (${localeList})? This cannot be undone.`)) return;
 
     if (existingLocales.length === 0) {
       handleNew();
@@ -218,7 +281,7 @@ export default function AdminPage() {
       const res = await fetch('/api/admin/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pass, fileNames: existingLocales.map((l) => `${slugToDelete}.${l}.mdx`) }),
+        body: JSON.stringify({ password: pass, collection, fileNames: existingLocales.map((l) => `${slugToDelete}.${l}.mdx`) }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -260,7 +323,7 @@ export default function AdminPage() {
 
     if (selectedSlug && finalSlug !== selectedSlug) {
       const ok = confirm(
-        `This will move every translation of this case from "/${selectedSlug}" to "/${finalSlug}" and leave a redirect behind for the old URL. Continue?`
+        `This will move every translation of this ${noun} from "${basePath}/${selectedSlug}" to "${basePath}/${finalSlug}" and leave a redirect behind for the old URL. Continue?`
       );
       if (!ok) return;
     }
@@ -278,9 +341,12 @@ export default function AdminPage() {
       // deploy per case save instead of one per file.
       const formData = new FormData();
       formData.append('password', pass);
+      formData.append('collection', collection);
       formData.append('slug', finalSlug);
       formData.append('previousSlug', selectedSlug || '');
       formData.append('image', caseImage);
+      formData.append('seoImage', seoImage);
+      if (pendingSeoFile) formData.append('seoFile', pendingSeoFile);
       formData.append('order', caseOrder);
       formData.append('translations', JSON.stringify(translations));
       if (pendingImageFile) formData.append('file', pendingImageFile);
@@ -298,6 +364,10 @@ export default function AdminPage() {
       setCaseSlug(finalSlug);
       setSlugLocked(true);
       setCaseImage(data.image);
+      setSeoImage(data.seoImage || '');
+      // As with the cover image, keep previewing the uploaded file until the site redeploys.
+      if (pendingSeoFile) setUploadedSeoFile(pendingSeoFile);
+      setPendingSeoFile(null);
       // Don't switch the preview to the new remote URL yet — in production the upload
       // lands via a GitHub commit and isn't actually live until the site redeploys
       // (~1-2 min), so showing it immediately would 404. Keep showing the local
@@ -366,20 +436,74 @@ export default function AdminPage() {
 
   const draft = drafts[activeLocale];
 
+  const sidebarHeader = (
+        <div style={{ padding: '24px', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <h2 style={{ fontFamily: 'var(--font-serif)', margin: 0 }}>Content</h2>
+            <button onClick={handleLogout} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '12px' }}>Logout</button>
+          </div>
+          <div style={{ display: 'flex', gap: '4px', marginBottom: '16px', padding: '4px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
+            {(Object.keys(COLLECTION_CONFIG) as Collection[]).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => switchCollection(c)}
+                disabled={isSaving}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  fontSize: '12px',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                  border: 'none',
+                  borderRadius: 'var(--radius-sm)',
+                  background: view === 'posts' && collection === c ? 'var(--accent-dim)' : 'transparent',
+                  color: view === 'posts' && collection === c ? 'var(--accent)' : 'var(--text-muted)',
+                }}
+              >
+                {COLLECTION_CONFIG[c].plural}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => { if (!isSaving) setView('pages'); }}
+              disabled={isSaving}
+              title="SEO titles, descriptions and share images for fixed pages"
+              style={{
+                flex: 1,
+                padding: '8px',
+                fontSize: '12px',
+                fontWeight: 'bold',
+                cursor: 'pointer',
+                border: 'none',
+                borderRadius: 'var(--radius-sm)',
+                background: view === 'pages' ? 'var(--accent-dim)' : 'transparent',
+                color: view === 'pages' ? 'var(--accent)' : 'var(--text-muted)',
+              }}
+            >
+              Pages
+            </button>
+          </div>
+          {view === 'posts' ? (
+            <button onClick={() => handleNew()} className="primary-btn" style={{ width: '100%', padding: '12px', fontSize: '11px' }}>+ Add New {label}</button>
+          ) : (
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>SEO for fixed pages. Cases and articles have their own SEO section in the editor.</p>
+          )}
+        </div>
+  );
+
+  if (view === 'pages') {
+    return <SeoPagesPanel sidebarHeader={sidebarHeader} />;
+  }
+
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg)' }}>
       {/* SIDEBAR */}
       <div style={{ width: '320px', borderRight: '1px solid var(--border)', background: 'var(--surface)', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: '24px', borderBottom: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 style={{ fontFamily: 'var(--font-serif)', margin: 0 }}>Cases</h2>
-            <button onClick={handleLogout} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '12px' }}>Logout</button>
-          </div>
-          <button onClick={handleNew} className="primary-btn" style={{ width: '100%', padding: '12px', fontSize: '11px' }}>+ Add New Case</button>
-        </div>
-
+        {sidebarHeader}
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
           {isLoadingCases ? <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Loading...</p> : null}
+          {!isLoadingCases && cases.length === 0 ? <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>No {plural.toLowerCase()} yet.</p> : null}
           {cases.map(c => (
             <div
               key={c.slug}
@@ -410,11 +534,11 @@ export default function AdminPage() {
       <div style={{ flex: 1, padding: '48px', overflowY: 'auto' }}>
         <div style={{ maxWidth: '800px', margin: '0 auto' }}>
           <h1 style={{ marginBottom: '8px', fontFamily: 'var(--font-serif)' }}>
-            {selectedSlug ? 'Edit Case' : 'Draft New Case'}
+            {selectedSlug ? `Edit ${label}` : `Draft New ${label}`}
           </h1>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '24px' }}>
-            <span style={{ color: 'var(--text-muted)', fontSize: '13px', whiteSpace: 'nowrap' }}>/cases/</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: '13px', whiteSpace: 'nowrap' }}>{basePath}/</span>
             <input
               value={caseSlug}
               onChange={e => handleSlugChange(e.target.value)}
@@ -424,13 +548,13 @@ export default function AdminPage() {
             />
             {selectedSlug ? (
               <button type="button" onClick={handleDeleteCase} style={{ background: 'none', border: 'none', color: '#ff4444', fontSize: '11px', cursor: 'pointer', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
-                Delete case
+                Delete {noun}
               </button>
             ) : null}
           </div>
 
           <div style={{ marginBottom: '32px' }}>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '13px' }}>Case Image (shared across all languages)</label>
+            <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '13px' }}>{label} Image (shared across all languages)</label>
             {(pendingImagePreview || caseImage) ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '12px' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -446,7 +570,7 @@ export default function AdminPage() {
               className="intake-input" style={{ marginBottom: 0 }}
             />
             <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px' }}>
-              {pendingImageFile ? 'Selected — will upload when you save.' : 'Shown at the top of the case page in every language. JPEG, PNG, WEBP, or GIF, under 1MB.'}
+              {pendingImageFile ? 'Selected — will upload when you save.' : `Shown at the top of the ${noun} page in every language. JPEG, PNG, WEBP, or GIF, under 1MB.`}
             </p>
           </div>
 
@@ -457,7 +581,7 @@ export default function AdminPage() {
               className="intake-input" placeholder="e.g. 1 — lower numbers appear first" style={{ marginBottom: 0 }}
             />
             <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px' }}>
-              Controls the order on the Cases page. Lower numbers appear first; leave blank to fall back to newest-first.
+              Controls the order on the {plural} page. Lower numbers appear first; leave blank to fall back to newest-first.
             </p>
           </div>
 
@@ -487,10 +611,10 @@ export default function AdminPage() {
           {isLoadingCase ? <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Loading translations...</p> : (
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
               <div>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '13px' }}>Article Title ({LOCALE_LABELS[activeLocale]})</label>
+                <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '13px' }}>{label} Title ({LOCALE_LABELS[activeLocale]})</label>
                 <input
                   type="text" value={draft.title} onChange={e => handleTitleChange(e.target.value)}
-                  className="intake-input" placeholder="The title of your case study" style={{ marginBottom: 0 }}
+                  className="intake-input" placeholder={`The title of your ${noun}`} style={{ marginBottom: 0 }}
                 />
               </div>
 
@@ -510,9 +634,39 @@ export default function AdminPage() {
                 />
               </div>
 
+              <details style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '16px 20px' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}>
+                  SEO — search &amp; social{draft.metaTitle || draft.metaDescription || draft.noindex || seoImage || pendingSeoFile ? ' ●' : ''}
+                </summary>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginTop: '20px' }}>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '12px', margin: 0 }}>
+                    All optional. Empty fields fall back to the {noun} title, excerpt and cover image.
+                  </p>
+                  <SeoFields
+                    values={{ metaTitle: draft.metaTitle, metaDescription: draft.metaDescription, noindex: draft.noindex }}
+                    onChange={(patch) => updateDraft(patch)}
+                    fallbackTitle={draft.title}
+                    fallbackDescription={draft.excerpt}
+                    titleSuffix={titleSuffix}
+                    previewUrl={`versuslaw.am › ${activeLocale} › ${basePath.slice(1)} › ${slugify(caseSlug) || 'url-slug'}`}
+                    languageLabel={LOCALE_LABELS[activeLocale]}
+                  />
+                  <ShareImageField
+                    label="Share image (all languages)"
+                    image={seoImage}
+                    pendingFile={pendingSeoFile}
+                    previewFile={uploadedSeoFile}
+                    onSelect={(f) => setPendingSeoFile(f)}
+                    onRemove={() => { setPendingSeoFile(null); setSeoImage(''); }}
+                    disabled={isSaving}
+                    fallbackText={caseImage || pendingImageFile ? `the ${noun} cover image` : 'the site-wide default image'}
+                  />
+                </div>
+              </details>
+
               <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
                 <button type="submit" className="primary-btn" disabled={isSaving}>
-                  Save Case
+                  Save {label}
                 </button>
                 {status && <span style={{ fontWeight: 'bold', color: status.includes('❌') ? '#ff4444' : 'var(--accent)', fontSize: '14px' }}>{status}</span>}
               </div>

@@ -26,6 +26,12 @@ const nextConfig = {
   images: {
     qualities: [75, 100],
   },
+  // Single server-side 301 from the bare root to the default locale.
+  // Config redirects run before the next-intl proxy, so there is no
+  // intermediate 200 or 307 hop.
+  async redirects() {
+    return [{ source: '/', destination: '/en', statusCode: 301 }];
+  },
 };
 
 module.exports = withNextIntl(withMDX(nextConfig));

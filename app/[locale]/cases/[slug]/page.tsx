@@ -10,6 +10,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link, permanentRedirect } from '@/navigation';
 import ReactMarkdown from 'react-markdown';
 import { pageMetadata, SITE_NAME } from '@/lib/seo';
+import { getDefaultShareImage } from '@/lib/seo-config';
 import { routing } from '@/navigation';
 
 export async function generateStaticParams() {
@@ -40,12 +41,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: 'Not found', robots: { index: false, follow: false } };
   }
 
+  const shareImage = post.seoImage || post.image || getDefaultShareImage();
   return pageMetadata({
     locale,
     path: `/cases/${canonicalSlug}`,
-    title: post.title,
-    description: post.excerpt || `${post.title} — ${SITE_NAME}`,
+    title: post.metaTitle || post.title,
+    description: post.metaDescription || post.excerpt || `${post.title} — ${SITE_NAME}`,
     type: 'article',
+    images: [shareImage],
+    noindex: !!post.noindex,
   });
 }
 

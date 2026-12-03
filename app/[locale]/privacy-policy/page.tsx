@@ -4,7 +4,7 @@ import Footer from '@/components/Footer';
 import { getLegalDoc } from '@/lib/legal';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import ReactMarkdown from 'react-markdown';
-import { pageMetadata } from '@/lib/seo';
+import { staticPageMetadata } from '@/lib/seo-config';
 import { routing } from '@/navigation';
 
 export function generateStaticParams() {
@@ -17,14 +17,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'Meta' });
-
-  return pageMetadata({
-    locale,
-    path: '/privacy-policy',
-    title: t('privacyPolicy.title'),
-    description: t('privacyPolicy.description'),
-  });
+  return staticPageMetadata(locale, '/privacy-policy');
 }
 
 export default async function PrivacyPolicyPage({ params }: Props) {

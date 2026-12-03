@@ -5,6 +5,7 @@
     "practiceAreas": "Practice Areas",
     "insights": "Insights",
     "cases": "Cases",
+    "articles": "Articles",
     "about": "About",
     "contact": "Contacts"
   },
@@ -38,6 +39,10 @@
     "privacyPolicy": {
       "title": "Privacy Policy",
       "description": "How Versus Law Firm collects, uses, and protects the personal data of clients and website visitors."
+    },
+    "articles": {
+      "title": "Articles",
+      "description": "Legal articles and analysis from Versus Law Firm on criminal defense, extradition, international law, and dispute resolution."
     }
   },
   "NotFound": {
@@ -240,6 +245,14 @@
     "featured": "Featured case",
     "viewAll": "All cases",
     "empty": "No cases published yet."
+  },
+  "Articles": {
+    "label": "Legal insights",
+    "title": "Articles",
+    "readMore": "Read article",
+    "empty": "No articles published yet.",
+    "backTo": "Back to Articles",
+    "more": "More Articles"
   },
   "Footer": {
     "tagline": "Precision legal strategy for those who can't afford anything less.",

@@ -2,18 +2,20 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
+import { contentPath, toCollection } from '@/lib/mdx';
 
 const LOCALES = ['en', 'hy', 'ru'];
 
 export async function POST(req: Request) {
   try {
-    const { password } = await req.json();
+    const { password, collection } = await req.json();
 
     if (password !== (process.env.ADMIN_PASSWORD || 'admin1211')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const dirPath = path.join(process.cwd(), 'content', 'insights');
+    const target = toCollection(collection);
+    const dirPath = contentPath(target);
     if (!fs.existsSync(dirPath)) {
       return NextResponse.json({ cases: [] });
     }
@@ -26,7 +28,7 @@ export async function POST(req: Request) {
       if (!match) continue;
       const [, slug, locale] = match;
 
-      const raw = fs.readFileSync(path.join(dirPath, file), 'utf8');
+      const raw = fs.readFileSync(contentPath(target, file), 'utf8');
       const { data } = matter(raw);
 
       if (!bySlug.has(slug)) bySlug.set(slug, {});

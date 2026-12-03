@@ -10,6 +10,8 @@ interface MoreInsightsRailProps {
   readMoreLabel: string;
   prevLabel: string;
   nextLabel: string;
+  /** Route prefix for each card, e.g. /cases or /articles */
+  basePath?: string;
 }
 
 export default function MoreInsightsRail({
@@ -17,6 +19,7 @@ export default function MoreInsightsRail({
   readMoreLabel,
   prevLabel,
   nextLabel,
+  basePath = '/cases',
 }: MoreInsightsRailProps) {
   const trackRef = useRef<HTMLDivElement>(null);
 
@@ -46,7 +49,7 @@ export default function MoreInsightsRail({
         {posts.map((post) => (
           <Link
             key={post.slug}
-            href={`/cases/${post.slug}`}
+            href={`${basePath}/${post.slug}`}
             className="more-insights-card"
           >
             <div className="more-insights-card-media">

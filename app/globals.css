@@ -1358,9 +1358,15 @@ nav.scrolled .logo-img {
 
 /* ── BLOG GRID ── */
 #archive,
-#blog-grid {
+#blog-grid,
+#articles-grid {
   padding: 120px 72px;
   background: var(--bg);
+}
+
+/* Articles sit directly under Cases on the homepage — don't double the gap. */
+#blog-grid + #articles-grid {
+  padding-top: 0;
 }
 
 .blog-grid {
@@ -2228,7 +2234,7 @@ footer::before {
   .hero-cta-wrap { display: flex; flex-direction: column; align-items: center; }
 
   /* Sections */
-  .protocol-section, #services, #archive, #blog-grid { padding: 80px 40px; }
+  .protocol-section, #services, #archive, #blog-grid, #articles-grid { padding: 80px 40px; }
   #intake { padding: 80px 40px; }
   .contact-stats-wrap { padding: 0 40px; }
   .contact-map-section { padding: 0 40px 80px; }
@@ -2288,7 +2294,7 @@ footer::before {
   .hero-text-col { padding: 32px 20px 64px; }
 
   /* Sections */
-  .protocol-section, #services, #archive, #blog-grid { padding: 60px 20px; }
+  .protocol-section, #services, #archive, #blog-grid, #articles-grid { padding: 60px 20px; }
   #intake { padding: 60px 20px; }
   .contact-stats-wrap { padding: 0 20px; }
   .contact-map-section { padding: 0 20px 60px; }

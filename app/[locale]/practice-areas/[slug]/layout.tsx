@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
-import { pageMetadata, SITE_NAME } from '@/lib/seo';
+import { SITE_NAME } from '@/lib/seo';
+import { getDefaultPageMeta, staticPageMetadata } from '@/lib/seo-config';
 
 export async function generateMetadata({
   params
@@ -8,25 +8,17 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string }>;
 }): Promise<Metadata> {
   const { locale, slug } = await params;
+  const pagePath = `/practice-areas/${slug}`;
 
-  try {
-    const t = await getTranslations({ locale, namespace: `PracticeAreas.${slug}` });
-    const title = t('title');
-    const rows = t.raw('rows') as string[];
-    const summary = Array.isArray(rows) && rows.length ? rows[0] : '';
-    return pageMetadata({
-      locale,
-      path: `/practice-areas/${slug}`,
-      title,
-      description: summary.length > 160 ? `${summary.slice(0, 157).trim()}…` : summary,
-    });
-  } catch {
+  if (!getDefaultPageMeta(pagePath, locale)) {
     // Unknown slug — let the page handle the 404, but keep metadata sane.
     return {
       title: SITE_NAME,
       robots: { index: false, follow: false },
     };
   }
+
+  return staticPageMetadata(locale, pagePath);
 }
 
 export default function PracticeAreaLayout({ children }: { children: React.ReactNode }) {

@@ -4,10 +4,7 @@ import path from 'path';
 import matter from 'gray-matter';
 import { commitFiles, isProductionRuntime, type FileChange } from '@/lib/github-content';
 import { slugify } from '@/lib/slugify';
-import { getInsightRedirects } from '@/lib/mdx';
-
-const CONTENT_DIR = path.join(process.cwd(), 'content', 'insights');
-const REDIRECTS_PATH = path.join(process.cwd(), 'content', 'insight-redirects.json');
+import { COLLECTIONS, contentPath, getInsightRedirects, redirectsPath, toCollection, type Collection } from '@/lib/mdx';
 const LOCALES = ['en', 'hy', 'ru'] as const;
 type Locale = typeof LOCALES[number];
 
@@ -19,22 +16,42 @@ const MIME_EXTENSIONS: Record<string, string> = {
 };
 const MAX_IMAGE_SIZE = 1024 * 1024; // the GitHub Contents/blobs APIs reject much larger payloads anyway
 
-type TranslationInput = { title: string; excerpt: string; content: string };
+type TranslationInput = {
+  title: string;
+  excerpt: string;
+  content: string;
+  metaTitle?: string;
+  metaDescription?: string;
+  noindex?: boolean;
+};
+
+/** JSON strings are valid YAML double-quoted scalars, so quotes/backslashes in text can't break the frontmatter. */
+const yamlString = (value: string) => JSON.stringify(value);
+
+class UploadError extends Error {}
 
 function isLocale(value: string): value is Locale {
   return (LOCALES as readonly string[]).includes(value);
 }
 
-function buildMdx(t: TranslationInput, image: string, hasOrder: boolean, parsedOrder: number): string {
+function buildMdx(t: TranslationInput, image: string, seoImage: string, hasOrder: boolean, parsedOrder: number, tag: string): string {
   const date = new Date().toISOString().split('T')[0];
   const orderLine = hasOrder ? `\norder: ${parsedOrder}` : '';
+  const metaTitle = (t.metaTitle || '').trim();
+  const metaDescription = (t.metaDescription || '').trim();
+  const seoLines = [
+    metaTitle ? `metaTitle: ${yamlString(metaTitle)}` : '',
+    metaDescription ? `metaDescription: ${yamlString(metaDescription)}` : '',
+    seoImage ? `seoImage: ${yamlString(seoImage)}` : '',
+    t.noindex ? 'noindex: true' : '',
+  ].filter(Boolean).map((line) => `\n${line}`).join('');
   return `---
-title: "${t.title}"
+title: ${yamlString(t.title)}
 date: "${date}"
-tag: "Article"
-excerpt: "${t.excerpt}"
+tag: "${tag}"
+excerpt: ${yamlString(t.excerpt)}
 isFeatured: false${orderLine}
-image: "${image || ''}"
+image: "${image || ''}"${seoLines}
 ---
 
 ${t.content}
@@ -43,13 +60,22 @@ ${t.content}
 
 /** Rewrites only the `image:` frontmatter line, leaving title/excerpt/content/order untouched. */
 function setFrontmatterImage(raw: string, image: string): string {
+  return setFrontmatterField(raw, 'image', yamlString(image));
+}
+
+/** Sets (or, with null, removes) one single-line frontmatter field, leaving the rest untouched. */
+function setFrontmatterField(raw: string, key: string, value: string | null): string {
   const match = raw.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!match) return raw;
   const [, frontmatter, body] = match;
-  const imageLine = `image: "${image}"`;
-  const newFrontmatter = /^image:.*$/m.test(frontmatter)
-    ? frontmatter.replace(/^image:.*$/m, imageLine)
-    : `${frontmatter}\n${imageLine}`;
+  const lineRe = new RegExp(`^${key}:.*$`, 'm');
+  let newFrontmatter: string;
+  if (value === null) {
+    newFrontmatter = frontmatter.replace(new RegExp(`^${key}:.*\\n?`, 'm'), '').replace(/\n$/, '');
+  } else {
+    const line = `${key}: ${value}`;
+    newFrontmatter = lineRe.test(frontmatter) ? frontmatter.replace(lineRe, () => line) : `${frontmatter}\n${line}`;
+  }
   return `---\n${newFrontmatter}\n---\n${body}`;
 }
 
@@ -67,8 +93,8 @@ function setFrontmatterOrder(raw: string, hasOrder: boolean, parsedOrder: number
   return `---\n${newFrontmatter}\n---\n${body}`;
 }
 
-function readLocalFile(fileName: string): string | null {
-  const filePath = path.join(CONTENT_DIR, fileName);
+function readLocalFile(collection: Collection, fileName: string): string | null {
+  const filePath = contentPath(collection, fileName);
   return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
 }
 
@@ -80,6 +106,14 @@ export async function POST(req: Request) {
     if (password !== (process.env.ADMIN_PASSWORD || 'admin1211')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    const collection = toCollection(formData.get('collection'));
+    const config = COLLECTIONS[collection];
+    const CONTENT_DIR = contentPath(collection);
+    const REDIRECTS_PATH = redirectsPath(collection);
+    // Cases have always been tagged "Article" in frontmatter; keep that, and tag
+    // articles with something distinguishable.
+    const tag = collection === 'articles' ? 'Insight' : 'Article';
 
     let translationsInput: Record<string, TranslationInput>;
     try {
@@ -115,47 +149,55 @@ export async function POST(req: Request) {
     const parsedOrder = Number(orderRaw);
     const hasOrder = orderRaw !== '' && !Number.isNaN(parsedOrder);
 
-    // Image: either a freshly uploaded file, or whatever the client already had.
-    let imageToSave = String(formData.get('image') || '');
-    const file = formData.get('file');
-    if (file instanceof File) {
+    // Stores an uploaded image (committed in prod, written to public/ locally) and returns its URL.
+    const storeUpload = async (file: File, suffix: string): Promise<string> => {
       const ext = MIME_EXTENSIONS[file.type];
-      if (!ext) {
-        return NextResponse.json({ error: 'Unsupported image type. Use JPEG, PNG, WEBP, or GIF.' }, { status: 400 });
-      }
-      if (file.size > MAX_IMAGE_SIZE) {
-        return NextResponse.json({ error: 'Image is too large. Please keep it under 1MB.' }, { status: 400 });
-      }
-      const safeSlug = slug.replace(/[^a-z0-9-]/g, '').slice(0, 60) || 'case';
-      const fileName = `${safeSlug}-${Date.now()}.${ext}`;
+      if (!ext) throw new UploadError('Unsupported image type. Use JPEG, PNG, WEBP, or GIF.');
+      if (file.size > MAX_IMAGE_SIZE) throw new UploadError('Image is too large. Please keep it under 1MB.');
+      const safeSlug = slug.replace(/[^a-z0-9-]/g, '').slice(0, 60) || collection;
+      const fileName = `${safeSlug}${suffix}-${Date.now()}.${ext}`;
       const buffer = Buffer.from(await file.arrayBuffer());
-      imageToSave = `/uploads/cases/${fileName}`;
 
       if (inProd) {
-        changes.push({ path: `public/uploads/cases/${fileName}`, content: buffer.toString('base64'), encoding: 'base64' });
+        changes.push({ path: `public/${config.uploads}/${fileName}`, content: buffer.toString('base64'), encoding: 'base64' });
       } else {
-        const dirPath = path.join(process.cwd(), 'public', 'uploads', 'cases');
+        const dirPath = path.join(process.cwd(), 'public', config.uploads);
         if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
         fs.writeFileSync(path.join(dirPath, fileName), buffer);
       }
+      return `/${config.uploads}/${fileName}`;
+    };
+
+    // Images: either a freshly uploaded file, or whatever the client already had.
+    // The share (SEO) image is shared across languages, like the cover image.
+    let imageToSave = String(formData.get('image') || '');
+    let seoImageToSave = String(formData.get('seoImage') || '');
+    try {
+      const file = formData.get('file');
+      if (file instanceof File) imageToSave = await storeUpload(file, '');
+      const seoFile = formData.get('seoFile');
+      if (seoFile instanceof File) seoImageToSave = await storeUpload(seoFile, '-share');
+    } catch (err) {
+      if (err instanceof UploadError) return NextResponse.json({ error: err.message }, { status: 400 });
+      throw err;
     }
 
     const isRename = !!previousSlug && previousSlug !== slug;
 
     for (const locale of localesToSave) {
-      const mdxContent = buildMdx(translationsInput[locale], imageToSave, hasOrder, parsedOrder);
+      const mdxContent = buildMdx(translationsInput[locale], imageToSave, seoImageToSave, hasOrder, parsedOrder, tag);
       const fileName = `${slug}.${locale}.mdx`;
 
       if (inProd) {
-        changes.push({ path: `content/insights/${fileName}`, content: mdxContent, encoding: 'utf-8' });
-        if (isRename) deletions.push(`content/insights/${previousSlug}.${locale}.mdx`);
+        changes.push({ path: `${config.dir}/${fileName}`, content: mdxContent, encoding: 'utf-8' });
+        if (isRename) deletions.push(`${config.dir}/${previousSlug}.${locale}.mdx`);
       } else {
         if (!fs.existsSync(CONTENT_DIR)) fs.mkdirSync(CONTENT_DIR, { recursive: true });
         if (isRename) {
-          const oldPath = path.join(CONTENT_DIR, `${previousSlug}.${locale}.mdx`);
+          const oldPath = contentPath(collection, `${previousSlug}.${locale}.mdx`);
           if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
         }
-        fs.writeFileSync(path.join(CONTENT_DIR, fileName), mdxContent, 'utf8');
+        fs.writeFileSync(contentPath(collection, fileName), mdxContent, 'utf8');
       }
     }
 
@@ -164,7 +206,7 @@ export async function POST(req: Request) {
     for (const locale of LOCALES) {
       if (localesToSave.includes(locale)) continue;
       const sourceFileName = isRename ? `${previousSlug}.${locale}.mdx` : `${slug}.${locale}.mdx`;
-      const raw = readLocalFile(sourceFileName);
+      const raw = readLocalFile(collection, sourceFileName);
       if (!raw) continue;
 
       const siblingData = matter(raw).data;
@@ -172,29 +214,31 @@ export async function POST(req: Request) {
       const siblingOrder = typeof siblingData.order === 'number' ? siblingData.order : null;
       const needsImageUpdate = siblingImage !== imageToSave;
       const needsOrderUpdate = siblingOrder !== (hasOrder ? parsedOrder : null);
-      if (!isRename && !needsImageUpdate && !needsOrderUpdate) continue;
+      const needsSeoImageUpdate = (siblingData.seoImage || '') !== seoImageToSave;
+      if (!isRename && !needsImageUpdate && !needsOrderUpdate && !needsSeoImageUpdate) continue;
 
       let nextRaw = raw;
       if (needsImageUpdate) nextRaw = setFrontmatterImage(nextRaw, imageToSave);
       if (needsOrderUpdate) nextRaw = setFrontmatterOrder(nextRaw, hasOrder, parsedOrder);
+      if (needsSeoImageUpdate) nextRaw = setFrontmatterField(nextRaw, 'seoImage', seoImageToSave ? yamlString(seoImageToSave) : null);
       const destFileName = `${slug}.${locale}.mdx`;
 
       if (inProd) {
-        changes.push({ path: `content/insights/${destFileName}`, content: nextRaw, encoding: 'utf-8' });
-        if (isRename) deletions.push(`content/insights/${sourceFileName}`);
+        changes.push({ path: `${config.dir}/${destFileName}`, content: nextRaw, encoding: 'utf-8' });
+        if (isRename) deletions.push(`${config.dir}/${sourceFileName}`);
       } else {
         if (isRename) {
-          const oldPath = path.join(CONTENT_DIR, sourceFileName);
+          const oldPath = contentPath(collection, sourceFileName);
           if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
         }
-        fs.writeFileSync(path.join(CONTENT_DIR, destFileName), nextRaw, 'utf8');
+        fs.writeFileSync(contentPath(collection, destFileName), nextRaw, 'utf8');
       }
     }
 
     // Leave a redirect behind so links/bookmarks to the old slug still resolve,
     // and repoint any earlier redirect that used to land on this slug.
     if (isRename && previousSlug) {
-      const redirects = getInsightRedirects();
+      const redirects = getInsightRedirects(collection);
       for (const [from, to] of Object.entries(redirects)) {
         if (to === previousSlug) redirects[from] = slug;
       }
@@ -202,21 +246,22 @@ export async function POST(req: Request) {
       const redirectsContent = JSON.stringify(redirects, null, 2) + '\n';
 
       if (inProd) {
-        changes.push({ path: 'content/insight-redirects.json', content: redirectsContent, encoding: 'utf-8' });
+        changes.push({ path: config.redirects, content: redirectsContent, encoding: 'utf-8' });
       } else {
         fs.writeFileSync(REDIRECTS_PATH, redirectsContent, 'utf8');
       }
     }
 
     if (inProd) {
-      await commitFiles(changes, deletions, `Save case: ${slug}`);
+      await commitFiles(changes, deletions, `Save ${config.label.toLowerCase()}: ${slug}`);
     }
 
     return NextResponse.json({
       success: true,
       slug,
       image: imageToSave,
-      message: inProd ? 'Saved! Live in ~1-2 minutes once the site redeploys.' : 'Article saved successfully!',
+      seoImage: seoImageToSave,
+      message: inProd ? 'Saved! Live in ~1-2 minutes once the site redeploys.' : `${config.label} saved successfully!`,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to save' }, { status: 500 });

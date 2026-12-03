@@ -41,11 +41,13 @@ interface PageMetaOptions {
   /** Absolute or root-relative image paths. Defaults to the brand logo. */
   images?: string[];
   type?: 'website' | 'article';
+  /** Ask search engines not to index this page (links are still followed). */
+  noindex?: boolean;
 }
 
 /** Produces a consistent, fully-formed Metadata object for a page. */
 export function pageMetadata(opts: PageMetaOptions): Metadata {
-  const { locale, path, title, description, absoluteTitle, images, type } = opts;
+  const { locale, path, title, description, absoluteTitle, images, type, noindex } = opts;
   const clean = path === '/' ? '' : path;
   const url = `${SITE_URL}/${locale}${clean}`;
   const ogImages = (images && images.length ? images : ['/logo.png']).map((src) => ({
@@ -58,6 +60,7 @@ export function pageMetadata(opts: PageMetaOptions): Metadata {
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,
+    ...(noindex ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: url,
       languages: languageAlternates(path),

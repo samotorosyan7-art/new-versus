@@ -2,7 +2,57 @@ import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 
-const CONTENT_DIR = path.join(process.cwd(), 'content', 'insights');
+/**
+ * Content collections managed from the admin panel. Each one is a folder of
+ * `<slug>.<locale>.mdx` files with its own public route and redirect map.
+ */
+export const COLLECTIONS = {
+  cases: {
+    dir: 'content/insights',
+    redirects: 'content/insight-redirects.json',
+    uploads: 'uploads/cases',
+    basePath: '/cases',
+    label: 'Case',
+  },
+  articles: {
+    dir: 'content/articles',
+    redirects: 'content/article-redirects.json',
+    uploads: 'uploads/articles',
+    basePath: '/articles',
+    label: 'Article',
+  },
+} as const;
+
+export type Collection = keyof typeof COLLECTIONS;
+
+export function isCollection(value: unknown): value is Collection {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(COLLECTIONS, value);
+}
+
+/** Resolves an untrusted collection name, defaulting to cases for older callers. */
+export function toCollection(value: unknown): Collection {
+  return isCollection(value) ? value : 'cases';
+}
+
+const CONTENT_FOLDERS: Record<Collection, string> = { cases: 'insights', articles: 'articles' };
+const REDIRECT_FILES: Record<Collection, string> = {
+  cases: 'insight-redirects.json',
+  articles: 'article-redirects.json',
+};
+
+// Every content path is built as path.join(process.cwd(), 'content', ...) right here,
+// so Next's file tracer can scope it to the content/ folder. Joining onto a path
+// returned from elsewhere makes it give up and trace the entire project.
+
+/** Absolute path of a collection's content folder, or of a file inside it. */
+export function contentPath(collection: Collection, fileName = '') {
+  return path.join(process.cwd(), 'content', CONTENT_FOLDERS[collection], fileName);
+}
+
+/** Absolute path of a collection's slug-redirect map. */
+export function redirectsPath(collection: Collection) {
+  return path.join(process.cwd(), 'content', REDIRECT_FILES[collection]);
+}
 
 export interface InsightMeta {
   slug: string;
@@ -16,14 +66,32 @@ export interface InsightMeta {
   order?: number;
   /** Optional cover image path. Falls back to a placeholder when unset. */
   image?: string;
+  /** SEO overrides (admin "SEO" section). Empty values fall back to title/excerpt/image. */
+  metaTitle?: string;
+  metaDescription?: string;
+  /** Share image, shared across languages. */
+  seoImage?: string;
+  /** Hide this translation from search engines. */
+  noindex?: boolean;
 }
 
 export interface Insight extends InsightMeta {
   content: string;
 }
 
+function seoFields(data: Record<string, any>) {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  return {
+    metaTitle: str(data.metaTitle),
+    metaDescription: str(data.metaDescription),
+    seoImage: str(data.seoImage),
+    noindex: data.noindex === true,
+  };
+}
+
 /** Returns all insight posts for a given locale, sorted by date descending */
-export function getAllInsights(locale: string): InsightMeta[] {
+export function getAllInsights(locale: string, collection: Collection = 'cases'): InsightMeta[] {
+  const CONTENT_DIR = contentPath(collection);
   if (!fs.existsSync(CONTENT_DIR)) return [];
 
   const files = fs.readdirSync(CONTENT_DIR);
@@ -37,7 +105,7 @@ export function getAllInsights(locale: string): InsightMeta[] {
     const [, slug, fileLocale] = match;
     if (fileLocale !== locale) continue;
 
-    const fullPath = path.join(CONTENT_DIR, file);
+    const fullPath = contentPath(collection, file);
     const raw = fs.readFileSync(fullPath, 'utf-8');
     const { data } = matter(raw);
 
@@ -51,6 +119,7 @@ export function getAllInsights(locale: string): InsightMeta[] {
       isFeatured: data.isFeatured ?? false,
       order: typeof data.order === 'number' ? data.order : undefined,
       image: data.image ?? undefined,
+      ...seoFields(data),
     });
   }
 
@@ -69,11 +138,11 @@ export function getAllInsights(locale: string): InsightMeta[] {
 /** Returns a single insight post with full MDX content string. Falls back to whichever
  * other locale is available for the same slug, so a case missing one translation still
  * opens instead of 404ing. */
-export function getInsightBySlug(slug: string, locale: string): Insight | null {
+export function getInsightBySlug(slug: string, locale: string, collection: Collection = 'cases'): Insight | null {
   const candidateLocales = [locale, 'en', 'hy', 'ru'].filter((l, i, arr) => arr.indexOf(l) === i);
 
   for (const candidateLocale of candidateLocales) {
-    const fullPath = path.join(CONTENT_DIR, `${slug}.${candidateLocale}.mdx`);
+    const fullPath = contentPath(collection, `${slug}.${candidateLocale}.mdx`);
     if (!fs.existsSync(fullPath)) continue;
 
     const raw = fs.readFileSync(fullPath, 'utf-8');
@@ -89,6 +158,7 @@ export function getInsightBySlug(slug: string, locale: string): Insight | null {
       isFeatured: data.isFeatured ?? false,
       order: typeof data.order === 'number' ? data.order : undefined,
       image: data.image ?? undefined,
+      ...seoFields(data),
       content,
     };
   }
@@ -97,7 +167,8 @@ export function getInsightBySlug(slug: string, locale: string): Insight | null {
 }
 
 /** All unique slugs (for static params generation) */
-export function getAllInsightSlugs(): { slug: string }[] {
+export function getAllInsightSlugs(collection: Collection = 'cases'): { slug: string }[] {
+  const CONTENT_DIR = contentPath(collection);
   if (!fs.existsSync(CONTENT_DIR)) return [];
 
   const files = fs.readdirSync(CONTENT_DIR);
@@ -111,10 +182,9 @@ export function getAllInsightSlugs(): { slug: string }[] {
   return Array.from(slugSet).map((slug) => ({ slug }));
 }
 
-const REDIRECTS_PATH = path.join(process.cwd(), 'content', 'insight-redirects.json');
-
-/** Maps an old case slug to the slug it was renamed to from the admin panel. */
-export function getInsightRedirects(): Record<string, string> {
+/** Maps an old slug to the slug it was renamed to from the admin panel. */
+export function getInsightRedirects(collection: Collection = 'cases'): Record<string, string> {
+  const REDIRECTS_PATH = redirectsPath(collection);
   if (!fs.existsSync(REDIRECTS_PATH)) return {};
   try {
     return JSON.parse(fs.readFileSync(REDIRECTS_PATH, 'utf-8'));
@@ -124,8 +194,8 @@ export function getInsightRedirects(): Record<string, string> {
 }
 
 /** Follows a chain of renames to the slug's current location, or null if it was never renamed. */
-export function resolveInsightRedirect(slug: string): string | null {
-  const redirects = getInsightRedirects();
+export function resolveInsightRedirect(slug: string, collection: Collection = 'cases'): string | null {
+  const redirects = getInsightRedirects(collection);
   const seen = new Set([slug]);
   let current = slug;
   let target: string | null = null;

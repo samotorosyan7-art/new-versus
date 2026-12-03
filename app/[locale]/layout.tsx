@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
 import ClientLayout from '@/components/ClientLayout';
 import { SITE_URL, SITE_NAME, ogLocale, languageAlternates } from '@/lib/seo';
+import { getDefaultDescription, getDefaultShareImage, getTitleSuffix } from '@/lib/seo-config';
 import '../globals.css';
 
 const sourceSerif = Source_Serif_4({
@@ -45,14 +46,16 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'Meta' });
+  const description = getDefaultDescription(locale);
+  const shareImage = getDefaultShareImage();
 
   return {
     metadataBase: new URL(SITE_URL),
     title: {
       default: t('home.title'),
-      template: `%s · ${t('siteName')}`,
+      template: `%s · ${getTitleSuffix(locale)}`,
     },
-    description: t('home.description'),
+    description,
     applicationName: SITE_NAME,
     keywords: t('keywords').split(',').map((k) => k.trim()),
     authors: [{ name: 'Vache Simonyan' }],
@@ -85,16 +88,16 @@ export async function generateMetadata({
       type: 'website',
       siteName: SITE_NAME,
       title: t('home.title'),
-      description: t('home.description'),
+      description,
       url: `${SITE_URL}/${locale}`,
       locale: ogLocale(locale),
-      images: [{ url: '/logo.png', width: 1280, height: 720, alt: SITE_NAME }],
+      images: [{ url: shareImage, width: 1280, height: 720, alt: SITE_NAME }],
     },
     twitter: {
       card: 'summary_large_image',
       title: t('home.title'),
-      description: t('home.description'),
-      images: ['/logo.png'],
+      description,
+      images: [shareImage],
     },
   };
 }

@@ -5,5 +5,5 @@ export default createMiddleware(routing);
 
 export const config = {
   // Match only internationalized pathnames
-  matcher: ['/', '/(hy|en|ru)/:path*']
+  matcher: ['/(hy|en|ru)/:path*']
 };

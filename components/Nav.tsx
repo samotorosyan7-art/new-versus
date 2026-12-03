@@ -64,6 +64,7 @@ export default function Nav() {
         <div className="nav-desktop-links nav-left">
           <Link href="/practice-areas">{t('practiceAreas')}</Link>
           <Link href="/cases">{t('cases')}</Link>
+          <Link href="/articles">{t('articles')}</Link>
         </div>
 
         {/* Center Logo */}
@@ -136,6 +137,7 @@ export default function Nav() {
           <Link href="/" onClick={closeMenu}>{t('home')}</Link>
           <Link href="/practice-areas" onClick={closeMenu}>{t('practiceAreas')}</Link>
           <Link href="/cases" onClick={closeMenu}>{t('cases')}</Link>
+          <Link href="/articles" onClick={closeMenu}>{t('articles')}</Link>
           <Link href="/about" onClick={closeMenu}>{t('about')}</Link>
           <Link href="/contact" onClick={closeMenu}>{t('contact')}</Link>
         </div>

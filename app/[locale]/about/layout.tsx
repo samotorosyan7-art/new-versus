@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
-import { pageMetadata } from '@/lib/seo';
+import { staticPageMetadata } from '@/lib/seo-config';
 
 export async function generateMetadata({
   params
@@ -8,14 +7,7 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'Meta' });
-  return pageMetadata({
-    locale,
-    path: '/about',
-    title: t('about.title'),
-    description: t('about.description'),
-    images: ['/Vache-Simonyan-scaled.png'],
-  });
+  return staticPageMetadata(locale, '/about', { images: ['/Vache-Simonyan-scaled.png'] });
 }
 
 export default function AboutLayout({ children }: { children: React.ReactNode }) {
