@@ -53,7 +53,7 @@ export default function MoreInsightsRail({
             className="more-insights-card"
           >
             <div className="more-insights-card-media">
-              <ImagePlaceholder src={post.image} alt={post.title} sizes="300px" />
+              <ImagePlaceholder src={post.image} alt={post.imageAlt || post.title} sizes="300px" />
             </div>
             <div className="more-insights-card-body">
               <h3 className="more-insights-card-title">{post.title}</h3>

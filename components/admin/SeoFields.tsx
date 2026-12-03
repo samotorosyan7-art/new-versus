@@ -150,3 +150,36 @@ export function ShareImageField({ label, image, pendingFile, previewFile, onSele
     </div>
   );
 }
+
+export const ALT_LIMIT = 125;
+
+type AltProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** What screen readers / social cards get when this is left empty. */
+  fallback: string;
+  disabled?: boolean;
+};
+
+/** Per-language alt text for an image, with a length hint and the fallback that applies when empty. */
+export function AltTextField({ label, value, onChange, fallback, disabled }: AltProps) {
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <label style={labelStyle}>{label}</label>
+        <Counter length={value.trim().length} limit={ALT_LIMIT} />
+      </div>
+      <input
+        type="text" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}
+        className="intake-input" style={{ marginBottom: 0 }}
+        placeholder="Describe what the image shows"
+      />
+      <p style={hintStyle}>
+        {value.trim()
+          ? 'Read by screen readers and search engines. Describe the image, not the page.'
+          : <>Not set — using: <em>{fallback || '(none)'}</em></>}
+      </p>
+    </div>
+  );
+}

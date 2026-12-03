@@ -30,6 +30,8 @@ export async function POST(req: Request) {
       content: content.trim(),
       order: typeof data.order === 'number' ? data.order : '',
       image: data.image || '',
+      imageAlt: typeof data.imageAlt === 'string' ? data.imageAlt : '',
+      seoImageAlt: typeof data.seoImageAlt === 'string' ? data.seoImageAlt : '',
       metaTitle: typeof data.metaTitle === 'string' ? data.metaTitle : '',
       metaDescription: typeof data.metaDescription === 'string' ? data.metaDescription : '',
       seoImage: typeof data.seoImage === 'string' ? data.seoImage : '',

@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
 import ClientLayout from '@/components/ClientLayout';
 import { SITE_URL, SITE_NAME, ogLocale, languageAlternates } from '@/lib/seo';
-import { getDefaultDescription, getDefaultShareImage, getTitleSuffix } from '@/lib/seo-config';
+import { getDefaultDescription, getDefaultShareImage, getDefaultShareImageAlt, getTitleSuffix } from '@/lib/seo-config';
 import '../globals.css';
 
 const sourceSerif = Source_Serif_4({
@@ -91,7 +91,7 @@ export async function generateMetadata({
       description,
       url: `${SITE_URL}/${locale}`,
       locale: ogLocale(locale),
-      images: [{ url: shareImage, width: 1280, height: 720, alt: SITE_NAME }],
+      images: [{ url: shareImage, width: 1280, height: 720, alt: getDefaultShareImageAlt(locale) || SITE_NAME }],
     },
     twitter: {
       card: 'summary_large_image',

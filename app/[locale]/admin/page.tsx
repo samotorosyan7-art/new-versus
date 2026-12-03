@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { slugify } from '@/lib/slugify';
-import { SeoFields, ShareImageField } from '@/components/admin/SeoFields';
+import { AltTextField, SeoFields, ShareImageField } from '@/components/admin/SeoFields';
 import SeoPagesPanel from '@/components/admin/SeoPagesPanel';
 
 const LOCALES = ['en', 'hy', 'ru'] as const;
@@ -31,9 +31,12 @@ type TranslationDraft = {
   metaTitle: string;
   metaDescription: string;
   noindex: boolean;
+  /** Alt text is per language, even though the images are shared. */
+  imageAlt: string;
+  seoImageAlt: string;
 };
 
-const emptyDraft = (): TranslationDraft => ({ title: '', excerpt: '', content: '', metaTitle: '', metaDescription: '', noindex: false });
+const emptyDraft = (): TranslationDraft => ({ title: '', excerpt: '', content: '', metaTitle: '', metaDescription: '', noindex: false, imageAlt: '', seoImageAlt: '' });
 const emptyDrafts = (): Record<Locale, TranslationDraft> => ({ en: emptyDraft(), hy: emptyDraft(), ru: emptyDraft() });
 const noLocales = (): Record<Locale, boolean> => ({ en: false, hy: false, ru: false });
 
@@ -178,6 +181,8 @@ export default function AdminPage() {
           metaTitle: r.data.metaTitle || '',
           metaDescription: r.data.metaDescription || '',
           noindex: !!r.data.noindex,
+          imageAlt: r.data.imageAlt || '',
+          seoImageAlt: r.data.seoImageAlt || '',
         };
         nextExist[r.locale] = true;
         if (!sharedImage && r.data.image) sharedImage = r.data.image;
@@ -626,6 +631,16 @@ export default function AdminPage() {
                 />
               </div>
 
+              {caseImage || pendingImageFile ? (
+                <AltTextField
+                  label={`${label} Image Alt Text (${LOCALE_LABELS[activeLocale]})`}
+                  value={draft.imageAlt}
+                  onChange={(value) => updateDraft({ imageAlt: value })}
+                  fallback={draft.title}
+                  disabled={isSaving}
+                />
+              ) : null}
+
               <div>
                 <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '13px' }}>Main Content (Supports Markdown)</label>
                 <textarea
@@ -636,7 +651,7 @@ export default function AdminPage() {
 
               <details style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '16px 20px' }}>
                 <summary style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}>
-                  SEO — search &amp; social{draft.metaTitle || draft.metaDescription || draft.noindex || seoImage || pendingSeoFile ? ' ●' : ''}
+                  SEO — search &amp; social{draft.metaTitle || draft.metaDescription || draft.noindex || draft.seoImageAlt || seoImage || pendingSeoFile ? ' ●' : ''}
                 </summary>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginTop: '20px' }}>
                   <p style={{ color: 'var(--text-muted)', fontSize: '12px', margin: 0 }}>
@@ -661,6 +676,15 @@ export default function AdminPage() {
                     disabled={isSaving}
                     fallbackText={caseImage || pendingImageFile ? `the ${noun} cover image` : 'the site-wide default image'}
                   />
+                  {seoImage || pendingSeoFile ? (
+                    <AltTextField
+                      label={`Share image alt text (${LOCALE_LABELS[activeLocale]})`}
+                      value={draft.seoImageAlt}
+                      onChange={(value) => updateDraft({ seoImageAlt: value })}
+                      fallback={draft.title}
+                      disabled={isSaving}
+                    />
+                  ) : null}
                 </div>
               </details>
 

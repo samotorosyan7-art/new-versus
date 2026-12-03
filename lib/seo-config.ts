@@ -12,7 +12,7 @@ import { locales, pageMetadata, SITE_NAME, type Locale } from '@/lib/seo';
  * the defaults in messages/*.json, so clearing a field restores the original.
  */
 
-export type LocaleSeo = { title?: string; description?: string; noindex?: boolean };
+export type LocaleSeo = { title?: string; description?: string; noindex?: boolean; /** Share image alt text. */ imageAlt?: string };
 
 export type PageSeo = {
   /** Share (Open Graph / Twitter) image, shared across languages. */
@@ -25,6 +25,8 @@ export type SiteSeo = {
   titleSuffix?: string;
   /** Share image for pages that have none of their own. */
   defaultImage?: string;
+  /** Alt text for the default share image, per language. */
+  defaultImageAlt?: Partial<Record<Locale, string>>;
   /** Fallback meta description, per language. */
   defaultDescription?: Partial<Record<Locale, string>>;
 };
@@ -138,6 +140,11 @@ export function getDefaultShareImage(): string {
   return getSeoConfig().site.defaultImage?.trim() || '/logo.png';
 }
 
+/** Alt text for the site-wide default share image in this language ('' when unset). */
+export function getDefaultShareImageAlt(localeRaw: string): string {
+  return getSeoConfig().site.defaultImageAlt?.[toLocale(localeRaw)]?.trim() || '';
+}
+
 /** Whether a fixed page has been hidden from search engines for this language. */
 export function isPageNoindex(pagePath: string, localeRaw: string): boolean {
   return !!getSeoConfig().pages[pagePath]?.locales?.[toLocale(localeRaw)]?.noindex;
@@ -160,6 +167,8 @@ export function staticPageMetadata(
 
   const image = page?.image?.trim();
   const images = image ? [image] : opts.images?.length ? opts.images : [getDefaultShareImage()];
+  // The page's own alt text wins; a page falling back to the site default image uses that image's alt.
+  const imageAlt = override?.imageAlt?.trim() || (!image && !opts.images?.length ? getDefaultShareImageAlt(locale) : '');
 
   return pageMetadata({
     locale,
@@ -168,6 +177,7 @@ export function staticPageMetadata(
     description: override?.description?.trim() || defaults.description || getDefaultDescription(locale),
     absoluteTitle: opts.absoluteTitle,
     images,
+    imageAlt,
     noindex: !!override?.noindex,
   });
 }

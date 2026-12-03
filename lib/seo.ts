@@ -40,6 +40,8 @@ interface PageMetaOptions {
   absoluteTitle?: boolean;
   /** Absolute or root-relative image paths. Defaults to the brand logo. */
   images?: string[];
+  /** Alt text for the share image(s); defaults to the site name. */
+  imageAlt?: string;
   type?: 'website' | 'article';
   /** Ask search engines not to index this page (links are still followed). */
   noindex?: boolean;
@@ -47,14 +49,14 @@ interface PageMetaOptions {
 
 /** Produces a consistent, fully-formed Metadata object for a page. */
 export function pageMetadata(opts: PageMetaOptions): Metadata {
-  const { locale, path, title, description, absoluteTitle, images, type, noindex } = opts;
+  const { locale, path, title, description, absoluteTitle, images, imageAlt, type, noindex } = opts;
   const clean = path === '/' ? '' : path;
   const url = `${SITE_URL}/${locale}${clean}`;
   const ogImages = (images && images.length ? images : ['/logo.png']).map((src) => ({
     url: src,
     width: 1280,
     height: 720,
-    alt: SITE_NAME,
+    alt: imageAlt?.trim() || SITE_NAME,
   }));
 
   return {

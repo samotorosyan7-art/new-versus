@@ -1,15 +1,17 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { SeoFields, ShareImageField, type SeoFieldValues } from './SeoFields';
+import { AltTextField, SeoFields, ShareImageField, type SeoFieldValues } from './SeoFields';
 
 const LOCALES = ['en', 'hy', 'ru'] as const;
 type Locale = typeof LOCALES[number];
 const LOCALE_LABELS: Record<Locale, string> = { en: 'English', hy: 'Armenian', ru: 'Russian' };
 const SITE_KEY = '__site__';
+// What share images are described as when no alt text is set (SITE_NAME in lib/seo.ts).
+const SITE_NAME = 'Versus Law Firm';
 
-type LocaleSeo = { title?: string; description?: string; noindex?: boolean };
+type LocaleSeo = { title?: string; description?: string; noindex?: boolean; imageAlt?: string };
 type PageSeo = { image?: string; locales?: Partial<Record<Locale, LocaleSeo>> };
-type SiteSeo = { titleSuffix?: string; defaultImage?: string; defaultDescription?: Partial<Record<Locale, string>> };
+type SiteSeo = { titleSuffix?: string; defaultImage?: string; defaultImageAlt?: Partial<Record<Locale, string>>; defaultDescription?: Partial<Record<Locale, string>> };
 type SeoConfig = { site: SiteSeo; pages: Record<string, PageSeo> };
 type PageInfo = { path: string; label: string; defaults: Record<Locale, { title: string; description: string }> };
 type SiteDefaults = { titleSuffix: Record<Locale, string>; description: Record<Locale, string>; image: string };
@@ -18,7 +20,7 @@ const labelStyle: React.CSSProperties = { display: 'block', marginBottom: '8px',
 const hintStyle: React.CSSProperties = { color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px', lineHeight: 1.4 };
 
 function hasOverrides(page: PageSeo | undefined) {
-  return !!page && (!!page.image || Object.values(page.locales ?? {}).some((l) => l && (l.title || l.description || l.noindex)));
+  return !!page && (!!page.image || Object.values(page.locales ?? {}).some((l) => l && (l.title || l.description || l.noindex || l.imageAlt)));
 }
 
 /** "Pages" view of the admin: SEO for fixed pages plus site-wide defaults, saved to content/seo/pages.json. */
@@ -69,11 +71,12 @@ export default function SeoPagesPanel({ sidebarHeader }: { sidebarHeader: React.
     setStatus('');
   };
 
-  const updatePageLocale = (pagePath: string, patch: Partial<SeoFieldValues>) => {
+  const updatePageLocale = (pagePath: string, patch: Partial<SeoFieldValues & { imageAlt: string }>) => {
     const mapped: LocaleSeo = {};
     if ('metaTitle' in patch) mapped.title = patch.metaTitle;
     if ('metaDescription' in patch) mapped.description = patch.metaDescription;
     if ('noindex' in patch) mapped.noindex = patch.noindex;
+    if ('imageAlt' in patch) mapped.imageAlt = patch.imageAlt;
     edit((prev) => {
       const page = prev.pages[pagePath] ?? {};
       const current = page.locales?.[activeLocale] ?? {};
@@ -167,7 +170,7 @@ export default function SeoPagesPanel({ sidebarHeader }: { sidebarHeader: React.
     </div>
   );
 
-  const siteCustomised = !!(config.site.titleSuffix || config.site.defaultImage || Object.values(config.site.defaultDescription ?? {}).some(Boolean));
+  const siteCustomised = !!(config.site.titleSuffix || config.site.defaultImage || Object.values(config.site.defaultDescription ?? {}).some(Boolean) || Object.values(config.site.defaultImageAlt ?? {}).some(Boolean));
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg)' }}>
@@ -217,7 +220,19 @@ export default function SeoPagesPanel({ sidebarHeader }: { sidebarHeader: React.
                 />
 
                 <div>
-                  {localeTabs((l) => !!config.site.defaultDescription?.[l])}
+                  {localeTabs((l) => !!(config.site.defaultDescription?.[l] || config.site.defaultImageAlt?.[l]))}
+                  <div style={{ marginBottom: '24px' }}>
+                    <AltTextField
+                      label={`Default share image alt text (${LOCALE_LABELS[activeLocale]})`}
+                      value={config.site.defaultImageAlt?.[activeLocale] ?? ''}
+                      onChange={(value) => edit((prev) => ({
+                        ...prev,
+                        site: { ...prev.site, defaultImageAlt: { ...prev.site.defaultImageAlt, [activeLocale]: value } },
+                      }))}
+                      fallback={SITE_NAME}
+                      disabled={isSaving}
+                    />
+                  </div>
                   <label style={labelStyle}>Fallback meta description ({LOCALE_LABELS[activeLocale]})</label>
                   <textarea
                     className="intake-input" rows={3} style={{ marginBottom: 0, resize: 'vertical' }}
@@ -250,7 +265,17 @@ export default function SeoPagesPanel({ sidebarHeader }: { sidebarHeader: React.
                 />
               </div>
 
-              {localeTabs((l) => { const s = pageSeo?.locales?.[l]; return !!(s?.title || s?.description || s?.noindex); })}
+              {localeTabs((l) => { const s = pageSeo?.locales?.[l]; return !!(s?.title || s?.description || s?.noindex || s?.imageAlt); })}
+
+              <div style={{ marginBottom: '24px' }}>
+                <AltTextField
+                  label={`Share image alt text (${LOCALE_LABELS[activeLocale]})`}
+                  value={localeSeo.imageAlt ?? ''}
+                  onChange={(value) => updatePageLocale(page.path, { imageAlt: value })}
+                  fallback={pageSeo?.image || page.path === '/about' ? SITE_NAME : config.site.defaultImageAlt?.[activeLocale] || SITE_NAME}
+                  disabled={isSaving}
+                />
+              </div>
 
               <SeoFields
                 values={{ metaTitle: localeSeo.title ?? '', metaDescription: localeSeo.description ?? '', noindex: !!localeSeo.noindex }}

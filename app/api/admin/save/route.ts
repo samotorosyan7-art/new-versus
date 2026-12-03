@@ -23,6 +23,9 @@ type TranslationInput = {
   metaTitle?: string;
   metaDescription?: string;
   noindex?: boolean;
+  /** Alt text for the cover / share image. Per language, unlike the images themselves. */
+  imageAlt?: string;
+  seoImageAlt?: string;
 };
 
 /** JSON strings are valid YAML double-quoted scalars, so quotes/backslashes in text can't break the frontmatter. */
@@ -39,10 +42,14 @@ function buildMdx(t: TranslationInput, image: string, seoImage: string, hasOrder
   const orderLine = hasOrder ? `\norder: ${parsedOrder}` : '';
   const metaTitle = (t.metaTitle || '').trim();
   const metaDescription = (t.metaDescription || '').trim();
+  const imageAlt = (t.imageAlt || '').trim();
+  const seoImageAlt = (t.seoImageAlt || '').trim();
+  const altLine = imageAlt ? `\nimageAlt: ${yamlString(imageAlt)}` : '';
   const seoLines = [
     metaTitle ? `metaTitle: ${yamlString(metaTitle)}` : '',
     metaDescription ? `metaDescription: ${yamlString(metaDescription)}` : '',
     seoImage ? `seoImage: ${yamlString(seoImage)}` : '',
+    seoImageAlt ? `seoImageAlt: ${yamlString(seoImageAlt)}` : '',
     t.noindex ? 'noindex: true' : '',
   ].filter(Boolean).map((line) => `\n${line}`).join('');
   return `---
@@ -51,7 +58,7 @@ date: "${date}"
 tag: "${tag}"
 excerpt: ${yamlString(t.excerpt)}
 isFeatured: false${orderLine}
-image: "${image || ''}"${seoLines}
+image: "${image || ''}"${altLine}${seoLines}
 ---
 
 ${t.content}

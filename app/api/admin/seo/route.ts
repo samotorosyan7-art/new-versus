@@ -57,6 +57,12 @@ function sanitize(input: any): SeoConfig {
     if (d) defaultDescription[l] = d;
   }
   if (Object.keys(defaultDescription).length) out.site.defaultDescription = defaultDescription;
+  const defaultImageAlt: Partial<Record<Locale, string>> = {};
+  for (const l of locales) {
+    const a = str(site.defaultImageAlt?.[l], 300);
+    if (a) defaultImageAlt[l] = a;
+  }
+  if (Object.keys(defaultImageAlt).length) out.site.defaultImageAlt = defaultImageAlt;
 
   for (const [pagePath, raw] of Object.entries<any>(input?.pages ?? {})) {
     if (!knownPaths.has(pagePath)) continue;
@@ -72,6 +78,8 @@ function sanitize(input: any): SeoConfig {
       if (title) entry.title = title;
       if (description) entry.description = description;
       if (src.noindex === true) entry.noindex = true;
+      const imageAlt = str(src.imageAlt, 300);
+      if (imageAlt) entry.imageAlt = imageAlt;
       if (Object.keys(entry).length) pageLocales[l] = entry;
     }
     if (Object.keys(pageLocales).length) page.locales = pageLocales;

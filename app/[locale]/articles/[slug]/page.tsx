@@ -10,7 +10,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link, permanentRedirect } from '@/navigation';
 import ReactMarkdown from 'react-markdown';
 import { pageMetadata, SITE_NAME } from '@/lib/seo';
-import { getDefaultShareImage } from '@/lib/seo-config';
+import { getDefaultShareImage, getDefaultShareImageAlt } from '@/lib/seo-config';
 import { routing } from '@/navigation';
 
 export async function generateStaticParams() {
@@ -42,6 +42,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const shareImage = post.seoImage || post.image || getDefaultShareImage();
+  const shareImageAlt = post.seoImage
+    ? post.seoImageAlt || post.title
+    : post.image
+      ? post.imageAlt || post.title
+      : getDefaultShareImageAlt(locale);
   return pageMetadata({
     locale,
     path: `/articles/${canonicalSlug}`,
@@ -49,6 +54,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: post.metaDescription || post.excerpt || `${post.title} — ${SITE_NAME}`,
     type: 'article',
     images: [shareImage],
+    imageAlt: shareImageAlt,
     noindex: !!post.noindex,
   });
 }
@@ -97,7 +103,7 @@ export default async function ArticlePostPage({ params }: Props) {
 
           <div className="case-hero">
             <div className="case-hero-media">
-              <ImagePlaceholder src={post.image} alt={post.title} priority />
+              <ImagePlaceholder src={post.image} alt={post.imageAlt || post.title} priority />
             </div>
 
             <div className="case-hero-text">

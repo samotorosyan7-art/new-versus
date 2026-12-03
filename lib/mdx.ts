@@ -66,11 +66,15 @@ export interface InsightMeta {
   order?: number;
   /** Optional cover image path. Falls back to a placeholder when unset. */
   image?: string;
+  /** Alt text for the cover image, per language. Falls back to the title. */
+  imageAlt?: string;
   /** SEO overrides (admin "SEO" section). Empty values fall back to title/excerpt/image. */
   metaTitle?: string;
   metaDescription?: string;
   /** Share image, shared across languages. */
   seoImage?: string;
+  /** Alt text for the share image, per language. */
+  seoImageAlt?: string;
   /** Hide this translation from search engines. */
   noindex?: boolean;
 }
@@ -85,6 +89,8 @@ function seoFields(data: Record<string, any>) {
     metaTitle: str(data.metaTitle),
     metaDescription: str(data.metaDescription),
     seoImage: str(data.seoImage),
+    imageAlt: str(data.imageAlt),
+    seoImageAlt: str(data.seoImageAlt),
     noindex: data.noindex === true,
   };
 }
