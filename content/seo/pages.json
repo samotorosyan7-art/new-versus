@@ -21,6 +21,13 @@
           "title": "Contact Versus Law Firm | Contact the Lawyer"
         }
       }
+    },
+    "/practice-areas": {
+      "locales": {
+        "en": {
+          "title": "Practice Areas | Criminal, Extradition, INTERPOL & Gaming"
+        }
+      }
     }
   }
 }
