@@ -52,7 +52,8 @@
     "/practice-areas/interpol-matters": {
       "locales": {
         "en": {
-          "title": "INTERPOL Red Notice Lawyer | Removal & Diffusion Defense"
+          "title": "INTERPOL Red Notice Lawyer | Removal & Diffusion Defense",
+          "description": "INTERPOL Red Notice lawyer: legal help with Red Notices, Diffusions and other international alerts, including requests to the CCF to challenge and delete data."
         }
       }
     },
