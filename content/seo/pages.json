@@ -1,4 +1,12 @@
 {
   "site": {},
-  "pages": {}
+  "pages": {
+    "/": {
+      "locales": {
+        "en": {
+          "title": "Criminal Lawyer in Yerevan | Extradition Lawyer Armenia"
+        }
+      }
+    }
+  }
 }
