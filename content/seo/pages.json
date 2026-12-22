@@ -78,6 +78,10 @@
         "en": {
           "title": "INTERPOL Red Notice Lawyer | Removal & Diffusion Defense",
           "description": "INTERPOL Red Notice lawyer: legal help with Red Notices, Diffusions and other international alerts, including requests to the CCF to challenge and delete data."
+        },
+        "hy": {
+          "title": "Ինտերպոլի գործերով փաստաբան | Իրավաբանական աջակցություն Interpol",
+          "description": "INTERPOL փաստաբան. իրավական աջակցություն կարմիր ծանուցումների (Red Notice), դիֆուզիաների և միջազգային հետախուզման դեպքերում, այդ թվում՝ CCF-ին դիմելիս։"
         }
       }
     },
